@@ -287,3 +287,73 @@ export async function getMyTrips(req, res, next) {
     next(error);
   }
 }
+
+function isPrivateHostname(hostname) {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower === '::1' || lower.endsWith('.local')) return true;
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(lower)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(lower)) return true;
+  return false;
+}
+
+function extractMetaImage(html, baseUrl) {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+  ];
+  for (const regex of patterns) {
+    const match = html.match(regex);
+    if (match?.[1]) {
+      return new URL(match[1].trim(), baseUrl).href;
+    }
+  }
+  return null;
+}
+
+export async function resolveImageFromUrl(req, res, next) {
+  try {
+    const rawUrl = (req.query.url || '').trim();
+    if (!rawUrl) {
+      return res.status(400).json({ message: 'URL is required' });
+    }
+
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return res.status(400).json({ message: 'Invalid URL' });
+    }
+
+    if (!['http:', 'https:'].includes(parsed.protocol) || isPrivateHostname(parsed.hostname)) {
+      return res.status(400).json({ message: 'Unsupported URL host' });
+    }
+
+    const response = await fetch(parsed.href, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LetsConnect/1.0)' },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!response.ok) {
+      return res.status(422).json({ message: 'Could not reach that webpage' });
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.startsWith('image/')) {
+      return res.json({ imageUrl: response.url || parsed.href });
+    }
+
+    if (contentType.includes('text/html')) {
+      const html = await response.text();
+      const imageUrl = extractMetaImage(html, response.url || parsed.href);
+      if (imageUrl) {
+        return res.json({ imageUrl });
+      }
+    }
+
+    return res.status(404).json({ message: 'No preview image found on that page' });
+  } catch {
+    return res.status(422).json({ message: 'Could not resolve image from that link' });
+  }
+}

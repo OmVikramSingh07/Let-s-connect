@@ -49,7 +49,9 @@ export default function CreateTripPage() {
   const [error, setError] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [previewBroken, setPreviewBroken] = useState(false);
+  const [resolvingPhoto, setResolvingPhoto] = useState(false);
   const photoInputRef = useRef(null);
+  const attemptedResolveRef = useRef(new Set());
 
   if (!user) {
     return (
@@ -107,6 +109,34 @@ export default function CreateTripPage() {
     } finally {
       e.target.value = '';
     }
+  };
+
+  const handlePreviewError = async () => {
+    const currentUrl = (form.coverImage || '').trim();
+    if (
+      /^https?:\/\//i.test(currentUrl) &&
+      !attemptedResolveRef.current.has(currentUrl)
+    ) {
+      attemptedResolveRef.current.add(currentUrl);
+      setResolvingPhoto(true);
+      setPhotoError('');
+      try {
+        const data = await apiRequest(
+          `/trips/resolve-image?url=${encodeURIComponent(currentUrl)}`
+        );
+        if (data?.imageUrl) {
+          attemptedResolveRef.current.add(data.imageUrl);
+          setPreviewBroken(false);
+          setForm((prev) => ({ ...prev, coverImage: data.imageUrl }));
+          return;
+        }
+      } catch {
+        // Fall through to broken preview guidance
+      } finally {
+        setResolvingPhoto(false);
+      }
+    }
+    setPreviewBroken(true);
   };
 
   const handleSubmit = async (e) => {
@@ -342,17 +372,21 @@ export default function CreateTripPage() {
           </p>
 
           <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-zinc-800 dark:bg-zinc-900">
-            {form.coverImage && !previewBroken ? (
+            {resolvingPhoto ? (
+              <div className="flex aspect-[16/9] items-center justify-center px-4 text-center text-xs text-gray-500 dark:text-zinc-400">
+                Finding photo from that webpage...
+              </div>
+            ) : form.coverImage && !previewBroken ? (
               <img
                 src={form.coverImage}
                 alt="Selected destination preview"
-                onError={() => setPreviewBroken(true)}
+                onError={handlePreviewError}
                 className="aspect-[16/9] w-full object-cover"
               />
             ) : (
-              <div className="flex aspect-[16/9] items-center justify-center px-4 text-center text-xs text-gray-500 dark:text-zinc-400">
+              <div className="flex aspect-[16/9] items-center justify-center px-6 text-center text-xs text-gray-500 dark:text-zinc-400">
                 {previewBroken
-                  ? 'Could not load image from that URL. Check the link or upload a photo from your device.'
+                  ? "Could not load an image from that link (webpages often block previews). Right-click an image -> 'Copy image address', or upload a photo from your device."
                   : 'No photo selected yet — upload one or paste an image URL below.'}
               </div>
             )}
