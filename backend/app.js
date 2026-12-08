@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { isOriginAllowed } from './config/cors.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
@@ -13,15 +14,11 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
 
-  const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-    .split(',')
-    .map((o) => o.trim());
-
   app.use(helmet());
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development') {
+        if (isOriginAllowed(origin)) {
           callback(null, true);
         } else {
           callback(new Error('CORS origin not allowed'));
