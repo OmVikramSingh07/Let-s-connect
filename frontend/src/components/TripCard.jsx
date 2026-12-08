@@ -9,6 +9,9 @@ function formatShortDate(dateStr) {
   });
 }
 
+const FALLBACK_TRIP_IMAGE =
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/1000_Year_loop.jpg/1280px-1000_Year_loop.jpg';
+
 export default function TripCard({ trip }) {
   const memberCount = trip.members?.length || 1;
   const spotsLeft = Math.max(0, (trip.maxCompanions || 2) - memberCount);
@@ -38,7 +41,12 @@ export default function TripCard({ trip }) {
           )}
           <img
             alt={`${trip.title} — ${trip.destination}`}
-            src={trip.coverImage}
+            src={trip.coverImage || FALLBACK_TRIP_IMAGE}
+            onError={(e) => {
+              if (e.currentTarget.src !== FALLBACK_TRIP_IMAGE) {
+                e.currentTarget.src = FALLBACK_TRIP_IMAGE;
+              }
+            }}
             loading="lazy"
             className="aspect-square w-full object-cover transition duration-500 group-hover:scale-105"
           />

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api.js';
 import { SEASON_OPTIONS } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { resizePlacePhotoFile } from '../lib/image.js';
 
 const PHOTO_PRESETS = [
   {
@@ -46,6 +47,9 @@ export default function CreateTripPage() {
   ]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [previewBroken, setPreviewBroken] = useState(false);
+  const photoInputRef = useRef(null);
 
   if (!user) {
     return (
@@ -88,6 +92,21 @@ export default function CreateTripPage() {
     setItinerary((prev) =>
       prev.filter((_, idx) => idx !== index).map((item, idx) => ({ ...item, day: idx + 1 }))
     );
+  };
+
+  const handlePlacePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError('');
+    setPreviewBroken(false);
+    try {
+      const dataUrl = await resizePlacePhotoFile(file);
+      setForm((prev) => ({ ...prev, coverImage: dataUrl }));
+    } catch (err) {
+      setPhotoError(err.message);
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -317,13 +336,93 @@ export default function CreateTripPage() {
         </div>
 
         <fieldset className="border-t border-gray-200 pt-6 dark:border-zinc-800">
-          <legend className={labelClass}>Cover photo</legend>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <legend className={labelClass}>Picture of the place you&apos;re visiting</legend>
+          <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
+            Upload a photo from your device, paste an image URL, or pick one of the presets below.
+          </p>
+
+          <div className="mt-3 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-zinc-800 dark:bg-zinc-900">
+            {form.coverImage && !previewBroken ? (
+              <img
+                src={form.coverImage}
+                alt="Selected destination preview"
+                onError={() => setPreviewBroken(true)}
+                className="aspect-[16/9] w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/9] items-center justify-center px-4 text-center text-xs text-gray-500 dark:text-zinc-400">
+                {previewBroken
+                  ? 'Could not load image from that URL. Check the link or upload a photo from your device.'
+                  : 'No photo selected yet — upload one or paste an image URL below.'}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePlacePhotoUpload}
+              className="sr-only"
+            />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              className="rounded-md border border-gray-300 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Upload photo from device
+            </button>
+
+            {form.coverImage && (
+              <button
+                type="button"
+                onClick={() => {
+                  setForm((prev) => ({ ...prev, coverImage: '' }));
+                  setPreviewBroken(false);
+                  setPhotoError('');
+                }}
+                className="rounded-md px-2.5 py-2 text-xs font-medium text-gray-500 hover:bg-gray-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
+                Clear photo
+              </button>
+            )}
+          </div>
+
+          {photoError && (
+            <p className="mt-2 text-xs text-red-600 dark:text-red-400">{photoError}</p>
+          )}
+
+          <label htmlFor="coverImage" className="mt-3 block text-xs text-gray-500 dark:text-zinc-400">
+            Or paste a photo URL of the place
+          </label>
+          <input
+            id="coverImage"
+            type="text"
+            inputMode="url"
+            value={form.coverImage?.startsWith('data:') ? '' : form.coverImage}
+            onChange={(e) => {
+              setPreviewBroken(false);
+              setPhotoError('');
+              setForm({ ...form, coverImage: e.target.value });
+            }}
+            placeholder="https://example.com/place-photo.jpg"
+            className={inputClass}
+          />
+
+          <p className="mt-4 text-xs font-medium text-gray-600 dark:text-zinc-400">
+            Or choose a quick destination preset:
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {PHOTO_PRESETS.map((preset) => (
               <button
                 key={preset.url}
                 type="button"
-                onClick={() => setForm({ ...form, coverImage: preset.url })}
+                onClick={() => {
+                  setPreviewBroken(false);
+                  setPhotoError('');
+                  setForm({ ...form, coverImage: preset.url });
+                }}
                 className={`overflow-hidden rounded-lg border text-start transition ${
                   form.coverImage === preset.url
                     ? 'border-emerald-700 ring-2 ring-emerald-700'
@@ -341,16 +440,6 @@ export default function CreateTripPage() {
               </button>
             ))}
           </div>
-          <label htmlFor="coverImage" className="mt-3 block text-xs text-gray-500 dark:text-zinc-400">
-            Or paste a custom image URL
-          </label>
-          <input
-            id="coverImage"
-            type="url"
-            value={form.coverImage}
-            onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
-            className={inputClass}
-          />
         </fieldset>
 
         <fieldset className="border-t border-gray-200 pt-6 dark:border-zinc-800">

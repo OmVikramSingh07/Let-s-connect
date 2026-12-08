@@ -39,7 +39,7 @@ const tripSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default:
-        'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&q=80&w=900',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/1000_Year_loop.jpg/1280px-1000_Year_loop.jpg',
     },
     category: {
       type: String,

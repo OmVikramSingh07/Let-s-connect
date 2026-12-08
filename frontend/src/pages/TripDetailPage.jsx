@@ -181,7 +181,15 @@ export default function TripDetailPage() {
         <div className="space-y-8 lg:col-span-2">
           <div className="overflow-hidden rounded-lg bg-gray-100 dark:bg-zinc-900">
             <img
-              src={trip.coverImage}
+              src={
+                trip.coverImage ||
+                'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/1000_Year_loop.jpg/1280px-1000_Year_loop.jpg'
+              }
+              onError={(e) => {
+                const fallback =
+                  'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/1000_Year_loop.jpg/1280px-1000_Year_loop.jpg';
+                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+              }}
               alt={`${trip.title} — ${trip.destination}`}
               className="aspect-[16/10] w-full object-cover"
             />
